@@ -4,7 +4,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
-from tensorflow.keras.models import load_model
+import tensorflow as tf
 
 # Page Configuration
 st.set_page_config(
@@ -60,11 +60,24 @@ def load_assets():
 
   imputer = load_file("imputer.pkl")
   scaler = load_file("scaler.pkl")
-  model = load_model("water_model.keras", compile=False)
+  model = tf.keras.models.load_model("water_model.keras", compile=False)
   return imputer, scaler, model
 
 
 imputer, scaler, model = load_assets()
+
+
+# Version-safe preprocessing function (avoids sklearn version mismatch errors)
+def preprocess_data(X):
+  X_clean = np.array(X, dtype=float, copy=True)
+  if hasattr(imputer, "statistics_"):
+    nan_mask = np.isnan(X_clean)
+    if nan_mask.any():
+      X_clean[nan_mask] = np.take(imputer.statistics_, np.where(nan_mask)[1])
+  if hasattr(scaler, "mean_") and hasattr(scaler, "scale_"):
+    return (X_clean - scaler.mean_) / scaler.scale_
+  return scaler.transform(X_clean)
+
 
 # Default Values
 defaults = {
@@ -241,8 +254,7 @@ with mode_tab1:
         dtype=float,
     )
 
-    input_imputed = imputer.transform(input_data)
-    input_scaled = scaler.transform(input_imputed)
+    input_scaled = preprocess_data(input_data)
     prob = float(model.predict(input_scaled, verbose=0)[0][0])
 
     is_potable = prob >= 0.5
@@ -408,8 +420,7 @@ with mode_tab2:
       ]
       if all(col in df_batch.columns for col in required_cols):
         X_batch = df_batch[required_cols].values.astype(float)
-        X_imputed = imputer.transform(X_batch)
-        X_scaled = scaler.transform(X_imputed)
+        X_scaled = preprocess_data(X_batch)
         preds = model.predict(X_scaled, verbose=0).flatten()
 
         df_batch["Potability_Prediction"] = [
