@@ -60,7 +60,7 @@ def load_assets():
 
   imputer = load_file("imputer.pkl")
   scaler = load_file("scaler.pkl")
-  model = load_model("water_model.keras")
+  model = load_model("water_model.keras", compile=False)
   return imputer, scaler, model
 
 
@@ -100,6 +100,7 @@ with st.sidebar:
         "trihalomethanes": 86.15,
         "turbidity": 3.36,
     })
+    st.rerun()
 
   if st.button("⚠️ Contaminated Water", use_container_width=True):
     st.session_state.update({
@@ -113,6 +114,7 @@ with st.sidebar:
         "trihalomethanes": 56.32,
         "turbidity": 4.50,
     })
+    st.rerun()
 
   if st.button("🧪 High Turbidity Sample", use_container_width=True):
     st.session_state.update({
@@ -126,9 +128,11 @@ with st.sidebar:
         "trihalomethanes": 92.10,
         "turbidity": 6.15,
     })
+    st.rerun()
 
   if st.button("🔄 Reset Defaults", use_container_width=True):
     st.session_state.update(defaults)
+    st.rerun()
 
   st.divider()
   st.markdown("### 📱 Mobile & Web App")
@@ -237,15 +241,10 @@ with mode_tab1:
         dtype=float,
     )
 
-    if hasattr(imputer, "statistics_"):
-      nan_mask = np.isnan(input_data)
-      if nan_mask.any():
-        input_data[nan_mask] = np.take(
-            imputer.statistics_, np.where(nan_mask)[1]
-        )
-
-    input_scaled = scaler.transform(input_data)
+    input_imputed = imputer.transform(input_data)
+    input_scaled = scaler.transform(input_imputed)
     prob = float(model.predict(input_scaled, verbose=0)[0][0])
+
     is_potable = prob >= 0.5
     confidence = prob * 100 if is_potable else (1 - prob) * 100
     safety_score = int(prob * 100)
@@ -370,7 +369,8 @@ with mode_tab1:
         f"- Solids (TDS): {solids} ppm",
         f"- Chloramines: {chloramines} ppm",
         f"- Sulfate: {sulfate} mg/L",
-        f"- Conductivity: {conductivity} uS/cm",f"- Organic Carbon: {organic_carbon} ppm",
+        f"- Conductivity: {conductivity} uS/cm",
+        f"- Organic Carbon: {organic_carbon} ppm",
         f"- Trihalomethanes: {trihalomethanes} ug/L",
         f"- Turbidity: {turbidity} NTU",
         "==================================================",
@@ -408,14 +408,10 @@ with mode_tab2:
       ]
       if all(col in df_batch.columns for col in required_cols):
         X_batch = df_batch[required_cols].values.astype(float)
-        if hasattr(imputer, "statistics_"):
-          nan_mask = np.isnan(X_batch)
-          if nan_mask.any():
-            X_batch[nan_mask] = np.take(
-                imputer.statistics_, np.where(nan_mask)[1]
-            )
-        X_scaled = scaler.transform(X_batch)
+        X_imputed = imputer.transform(X_batch)
+        X_scaled = scaler.transform(X_imputed)
         preds = model.predict(X_scaled, verbose=0).flatten()
+
         df_batch["Potability_Prediction"] = [
             "✅ Potable" if p >= 0.5 else "❌ Not Potable" for p in preds
         ]
